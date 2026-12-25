@@ -8,7 +8,7 @@
 
 FrameDeck is a dockable panel. Every object in the scene is a layer with a colored bar. You drag bars to move animation in time, trim them to hide and show objects, twirl layers open to see their properties and keys, and shape easing in a graph editor. The panel reads and writes native Cinema 4D keys, visibility tracks and markers, so your scenes stay normal scenes.
 
-![Scrubbing, moving a layer, trimming it and dragging a marker](docs/images/demo.gif)
+![Playback, moving and extending a layer, label colors, key types and editing a curve](docs/images/demo.webp)
 
 ## What it does
 
