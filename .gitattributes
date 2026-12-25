@@ -1,0 +1,6 @@
+*.ps1 text eol=crlf
+*.cmd text eol=crlf
+*.c4d binary
+*.l4d binary
+*.png binary
+*.gif binary
