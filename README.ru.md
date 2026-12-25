@@ -26,7 +26,7 @@ FrameDeck — закрепляемая панель. Каждый объект �
 
 ## Установка
 
-1. Скачай `FrameDeck-1.0.0.zip` из [последнего релиза](https://github.com/evkaurov/framedeck/releases/latest) и распакуй.
+1. Скачай [FrameDeck.zip](https://github.com/evkaurov/framedeck/releases/latest/download/FrameDeck.zip) и распакуй. По этой ссылке всегда последняя версия.
 2. В Cinema 4D открой **Edit → Preferences** и нажми **Open Preferences Folder** внизу окна.
 3. Открой там папку `plugins`. Если её нет, создай.
 4. Скопируй в `plugins` папку `FrameDeck` из архива. Должно получиться `plugins/FrameDeck/FrameDeck.pyp`.

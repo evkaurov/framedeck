@@ -356,6 +356,13 @@ class Model:
         else:
             c.GeSyncMessage(c.EVMSG_TIMECHANGED)
             c.EventAdd()
+    def moved_curves(self,delta,offset):
+        """Copies of the selected tracks for the graph: {(channel, axis): (track, frames moved)}."""
+        try:
+            return {(ch.id,i):(keys.shifted_copy(ch.tracks()[i],frames,delta,self.fps,offset/ch.factor),delta)
+                    for (ch,i),frames in self.selection().items()}
+        except ValueError:
+            return {} # Crossing an occupied frame. Dropping there is not allowed.
     def evaluate(self):
         self.d.ExecutePasses(None,True,True,True,c.BUILDFLAGS_NONE)
         c.DrawViews(c.DRAWFLAGS_ONLY_ACTIVE_VIEW|c.DRAWFLAGS_NO_THREAD|c.DRAWFLAGS_NO_ANIMATION)
@@ -475,6 +482,7 @@ class Model:
                 else: keys.style(d,t,frames,op)
         if op in ('delete','cut'): self.selected.clear()
         if op=='move': self.selected={(k,g,i,f+delta) for k,g,i,f in self.selected}
+        self.evaluate()
     def paste(self):
         if not self.clip: return
         first=min(f for _,_,p in self.clip for f,_ in p['keys'])
@@ -492,6 +500,7 @@ class Model:
                     keys.paste_keys(self.d,owner,ch.dids[i],p,delta)
                     self.selected.update((*ch.id,i,f+delta) for f,_ in p['keys'])
                     self.expanded.setdefault(uid(o),set()).add(g)
+        self.evaluate()
     def bars(self,op,amount,obs=None):
         obs=self.active() if obs is None else obs
         for o in obs: ranges._gate_tracks(o)
@@ -506,6 +515,7 @@ class Model:
                 elif op=='start': ranges.shift(self.d,o,amount-a)
                 elif op=='end': ranges.shift(self.d,o,amount-b)
         self.selected.clear()
+        self.evaluate() # Cinema refreshes moved keys only when the time changes.
     def toggle(self,o,kind):
         if kind=='collapse':
             self.folded.symmetric_difference_update({uid(o)})

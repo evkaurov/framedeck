@@ -561,6 +561,8 @@ class Painter:
         for ch in groups:
             for i,t in enumerate(ch.tracks()):
                 if not t or not t.GetCurve().GetKeyCount(): continue
+                # A dragged key or handle is drawn from a copy of its track.
+                t,delta=self.u.curves.get((ch.id,i),(t,0))
                 frames=track_frames(t,m.fps)
                 def value(f):
                     v=t.GetCurve().GetValue(c.BaseTime(round(f*1000),m.fps*1000),m.fps)
@@ -570,13 +572,15 @@ class Painter:
                     f=self.frame(x+dx)
                     v=(value(f+.05)-value(f-.05))*m.fps*10 if m.speed else value(f)
                     samples.append((x+dx,v))
-                curves.append((ch,i,t,frames,samples))
+                curves.append((ch,i,t,frames,samples,delta))
         if not curves:
             self.text(tr('Select a property with keys'),x+w/2,(y0+y1)/2,MUTED,w-18,'c')
             return
-        vals=[v for *_,samples in curves for _,v in samples]
+        vals=[v for *_,samples,_ in curves for _,v in samples]
         low,high=min(vals),max(vals)
         if high-low<.001: high+=1;low-=1
+        # The scale stands still under the pointer during a drag.
+        low,high=self.graph_range=self.u.graph_range or (low,high)
         scale=(y1-y0)/(high-low)
         self.graph_scale=scale
         py=lambda val:y1-(val-low)*scale
@@ -587,18 +591,18 @@ class Painter:
             self.text(f'{v:.1f}',x+5,py(v)-8,MUTED,67)
         for f,major,s in self.ticks():
             if major: self.line(self.px(f),self.top,self.px(f),self.bottom,0x383838)
-        for ch,i,t,frames,samples in curves:
+        for ch,i,t,frames,samples,delta in curves:
             color=AXES[i] if len(ch.dids)>1 else GOLD
             for (a,v),(b,q) in zip(samples,samples[1:]): self.line(a,py(v),b,py(q),color)
-            for f,k in frames.items():
+            for n,(f,k) in enumerate(frames.items()):
                 xx=self.px(f)
                 if xx<x-1 or xx>x+w: continue
                 yy=py(samples[min(len(samples)-1,max(0,round((xx-x)/3)))][1] if m.speed else k.GetValue()*ch.factor)
-                ref=(*ch.id,i,f)
+                ref=(*ch.id,i,f-delta)
                 if ref in m.selected and not m.speed and k.GetInterpolation()==c.CINTERPOLATION_SPLINE:
-                    for side in ('Left','Right'):
-                        dx=getattr(k,'GetTime'+side)().Get()*m.fps*self.scale
-                        dy=-getattr(k,'GetValue'+side)()*ch.factor*scale
+                    for side,(seconds,number) in keys.handles(t.GetCurve(),n).items():
+                        dx=seconds*m.fps*self.scale
+                        dy=-number*ch.factor*scale
                         self.line(xx,yy,xx+dx,yy+dy,GOLD)
                         self.rect(xx+dx-3,yy+dy-3,7,7,GOLD)
                         self.region(xx+dx-5,yy+dy-5,11,11,'handle',ch,i,f,side,dx,dy,xx,yy)
@@ -619,7 +623,6 @@ class Painter:
         if self.u.marquee:
             a,b,q,r=self.u.marquee
             for p in ((a,b,q,b),(a,b,a,r),(q,b,q,r),(a,r,q,r)): self.line(*p,BLUE)
-        if self.u.wire: self.line(*self.u.wire,BLUE)
         if self.u.drop:
             mode,target,index,indent=self.u.drop
             if mode!='child':

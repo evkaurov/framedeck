@@ -135,8 +135,8 @@ def move(doc, track, frames, delta):
     return _move(track, frames, delta, doc.GetFps(), doc)
 
 
-def preview_value(track, frames, delta, fps, time, value_offset=0):
-    """Evaluate a shifted copy. Never edit the source track during a drag."""
+def shifted_copy(track, frames, delta, fps, value_offset=0):
+    """Copy a track with the keys moved. Never edit the source track during a drag."""
     clone = track.GetClone()
     if clone is None:
         raise RuntimeError("Cinema 4D could not copy the animation track")
@@ -146,7 +146,35 @@ def preview_value(track, frames, delta, fps, time, value_offset=0):
         for _, key in _selected(curve, [f+delta for f in frames], fps):
             key.SetValue(curve, key.GetValue()+value_offset)
         curve.SetKeyDirty()
-    return curve.GetValue(time, fps)
+    return clone
+
+
+def preview_value(track, frames, delta, fps, time, value_offset=0):
+    """Evaluate a shifted copy at the given time."""
+    clone = shifted_copy(track, frames, delta, fps, value_offset)
+    return _curve(clone).GetValue(time, fps)
+
+
+def handles(curve, index):
+    """Tangents the curve really uses, as {side: (seconds, value)}.
+
+    A key with automatic tangents can store other numbers than it plays."""
+    left, right, left_time, right_time = curve.GetTangents(index)
+    return {"Left": (left_time, left), "Right": (right_time, right)}
+
+
+def set_handle(track, frame, side, distance, value, fps):
+    """Move one tangent handle. The opposite handle keeps its visible place."""
+    curve = _curve(track)
+    index, key = _selected(curve, [frame], fps)[0]
+    for name, (seconds, number) in handles(curve, index).items():
+        if name == side:
+            seconds, number = distance / fps, value
+        time = c4d.BaseTime(round(seconds * fps * 1000), fps * 1000)
+        getattr(key, "SetTime" + name)(curve, time)
+        getattr(key, "SetValue" + name)(curve, number)
+    _tangent_flags(key, False)
+    curve.SetKeyDirty()
 
 
 def _move(track, frames, delta, fps, doc):

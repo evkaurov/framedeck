@@ -124,4 +124,5 @@ def retime(model, factor):
                 _write_tangents(key, curve, tangents)
             curve.SetKeyDirty()
     model.selected = selected
+    model.evaluate()
     return len(selected)

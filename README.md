@@ -26,7 +26,7 @@ FrameDeck is a dockable panel. Every object in the scene is a layer with a color
 
 ## Install
 
-1. Download `FrameDeck-1.0.0.zip` from the [latest release](https://github.com/evkaurov/framedeck/releases/latest) and unpack it.
+1. Download [FrameDeck.zip](https://github.com/evkaurov/framedeck/releases/latest/download/FrameDeck.zip) and unpack it. The link always gives the latest version.
 2. In Cinema 4D choose **Edit → Preferences** and click **Open Preferences Folder** at the bottom of the window.
 3. Open the `plugins` folder there. Create it if it does not exist.
 4. Copy the `FrameDeck` folder from the archive into `plugins`. You should get `plugins/FrameDeck/FrameDeck.pyp`.

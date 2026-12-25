@@ -293,6 +293,9 @@ def _markers_spans_and_undo():
     m.bars("out", 50, obs=[a])
     assert ranges.span(doc, a) == (10, 50)
     m.bars("shift", 5, obs=[a])
+    # The object follows its moved keys at once, without a change of time.
+    curve = a.FindCTrack(keys.transform("P", 0)).GetCurve()
+    _near(a.GetRelPos().x, curve.GetValue(doc.GetTime(), 30))
     m.refresh()
     assert ranges.span(doc, a) == (15, 55)
     assert set(_frames(m, a, "P")) == {15, 35}

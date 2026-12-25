@@ -9,7 +9,8 @@ class _Area:
     font_h = 15
     divider = 417
     snap = searching = False
-    preview = marquee = wire = drop = entry = hover = None
+    preview = marquee = drop = entry = hover = graph_range = None
+    curves = {}
     note = err = ''
 
     def __init__(self, m, ratio, frames, ae_labels):

@@ -79,7 +79,7 @@ class Area(c.gui.GeUserArea):
         self.font_h=15
         self.divider=417
         self.snap=False
-        self.preview=self.marquee=self.wire=self.drop=None
+        self.preview=self.marquee=self.drop=self.graph_range=None;self.curves={}
         self.note=''
         self.err=''
         self.searching=False
@@ -527,6 +527,17 @@ class Area(c.gui.GeUserArea):
         live=PositionPreview(m) if op=='key' else None
         if op=='value' and ch.group=='P':
             live=PositionPreview(m,(ch,i))
+        if m.graph and op in ('key','handle'): self.graph_range=p.graph_range
+        if op=='handle':
+            ch,i,f,side,offset_x,offset_y,xx,yy=args
+            if flag(ch.o,LOCK): return
+            sign=-1 if side=='Left' else 1
+            limit=min(((other-f)*sign for other in track_frames(ch.tracks()[i],m.fps) if (other-f)*sign>0),default=None)
+            def handle(dx,dy):
+                """Distance in frames and value of the handle under the pointer."""
+                dist=max(.01,(offset_x+dx)*sign/scale)
+                if limit: dist=min(dist,limit*.999)
+                return sign*dist,-(offset_y+dy)/p.graph_scale/ch.factor
         def update(dx,dy):
             xx,yy=x+dx,y+dy
             t=round(p.frame(xx))
@@ -560,13 +571,14 @@ class Area(c.gui.GeUserArea):
             elif op in ('span','left','right','key'):
                 delta=round(self.nearest(anchor+dx/scale,shift)-anchor)
                 self.preview=({'span':'shift','key':'keys'}.get(op,op),delta)
-                if live:
-                    offset=-dy/p.graph_scale if m.graph and not m.speed and abs(dy)>2 else 0
-                    live.update(delta,offset)
+                offset=-dy/p.graph_scale if m.graph and not m.speed and abs(dy)>2 else 0
+                if live: live.update(delta,offset)
+                if op=='key' and m.graph: self.curves=m.moved_curves(delta,offset)
                 self.note=f'{delta:+d}f'
             elif op=='handle':
-                hx,hy=args[-2:]
-                self.wire=(hx,hy,hx+dx+args[-4],hy+dy+args[-3])
+                copy=ch.tracks()[i].GetClone()
+                keys.set_handle(copy,f,side,*handle(dx,dy),m.fps)
+                self.curves={(ch.id,i):(copy,0)}
             elif op=='value':
                 v=start+dx*factor
                 self.preview=('value',ch.id,i,max(0,min(100,v)) if ch.group=='T' else v)
@@ -602,30 +614,19 @@ class Area(c.gui.GeUserArea):
                 if m.graph and not m.speed and abs(dy)>2:
                     with edit(m.d):
                         for (group,i),frames in m.selection().items():
-                            tr=group.tracks()[i]
-                            curve=tr.GetCurve()
-                            m.d.AddUndo(c.UNDOTYPE_CHANGE,tr)
-                            for f,k in track_frames(tr,m.fps).items():
+                            track=group.tracks()[i]
+                            curve=track.GetCurve()
+                            m.d.AddUndo(c.UNDOTYPE_CHANGE,track)
+                            for f,k in track_frames(track,m.fps).items():
                                 if f in frames: k.SetValue(curve,k.GetValue()-dy/p.graph_scale/group.factor)
                             curve.SetKeyDirty()
             finally:
                 if self.preview: m.evaluate()
         elif op=='handle' and not click:
-            ch,i,f,side,offset_x,offset_y,xx,yy=args
-            if flag(ch.o,LOCK): return
-            tr=ch.tracks()[i]
-            cv=tr.GetCurve()
-            k=track_frames(tr,m.fps)[f]
-            sign=-1 if side=='Left' else 1
-            dist=max(.01,(offset_x+dx)*sign/scale)
-            limits=[(other-f)*sign for other in track_frames(tr,m.fps) if (other-f)*sign>0]
-            if limits: dist=min(dist,min(limits)*.999)
+            track=ch.tracks()[i]
             with edit(m.d):
-                m.d.AddUndo(c.UNDOTYPE_CHANGE,tr)
-                keys._tangent_flags(k,False)
-                getattr(k,'SetTime'+side)(cv,c.BaseTime(round(sign*dist*1000),m.fps*1000))
-                getattr(k,'SetValue'+side)(cv,-(offset_y+dy)/p.graph_scale/ch.factor)
-                cv.SetKeyDirty()
+                m.d.AddUndo(c.UNDOTYPE_CHANGE,track)
+                keys.set_handle(track,f,side,*handle(dx,dy),m.fps)
         elif op=='marker':
             if click: m.seek(initial)
             elif self.preview and self.preview[1]!=initial: m.move_marker(marker,self.preview[1])
@@ -713,7 +714,7 @@ class Area(c.gui.GeUserArea):
             self.fault()
             return True
         finally:
-            self.preview=self.marquee=self.wire=self.drop=None
+            self.preview=self.marquee=self.drop=self.graph_range=None;self.curves={}
             if time.monotonic()>self.notice_until: self.note=''
             self.busy=False
             self.sync()
