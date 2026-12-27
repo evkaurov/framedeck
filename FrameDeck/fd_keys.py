@@ -130,9 +130,9 @@ def erase(doc, track, frames):
     return len(selected)
 
 
-def move(doc, track, frames, delta):
+def move(doc, track, frames, delta, value_offset=0):
     """Move selected keys as a group, rejecting collisions before any edit."""
-    return _move(track, frames, delta, doc.GetFps(), doc)
+    return _move(track, frames, delta, doc.GetFps(), doc, value_offset)
 
 
 def shifted_copy(track, frames, delta, fps, value_offset=0):
@@ -140,12 +140,7 @@ def shifted_copy(track, frames, delta, fps, value_offset=0):
     clone = track.GetClone()
     if clone is None:
         raise RuntimeError("Cinema 4D could not copy the animation track")
-    _move(clone, frames, delta, fps, None)
-    curve = _curve(clone)
-    if value_offset:
-        for _, key in _selected(curve, [f+delta for f in frames], fps):
-            key.SetValue(curve, key.GetValue()+value_offset)
-        curve.SetKeyDirty()
+    _move(clone, frames, delta, fps, None, value_offset)
     return clone
 
 
@@ -177,12 +172,19 @@ def set_handle(track, frame, side, distance, value, fps):
     curve.SetKeyDirty()
 
 
-def _move(track, frames, delta, fps, doc):
+def _move(track, frames, delta, fps, doc, value_offset=0):
     offset = _time(delta, fps)
     curve = _curve(track)
     selected = _selected(curve, frames, fps)
-    if not selected or offset == c4d.BaseTime():
+    if not selected or (offset == c4d.BaseTime() and not value_offset):
         return 0
+    if offset == c4d.BaseTime():
+        if doc is not None:
+            doc.AddUndo(c4d.UNDOTYPE_CHANGE, track)
+        for _, key in selected:
+            key.SetValue(curve, key.GetValue()+value_offset)
+        curve.SetKeyDirty()
+        return len(selected)
 
     indices = {index for index, _ in selected}
     targets = [key.GetTime() + offset for _, key in selected]
@@ -208,6 +210,8 @@ def _move(track, frames, delta, fps, doc):
             raise RuntimeError("Cinema 4D could not detach a selected key")
     for target, clone in clones:
         clone.SetTime(curve, target)
+        if value_offset:
+            clone.SetValue(curve, clone.GetValue()+value_offset)
         if not curve.InsertKey(clone):
             raise RuntimeError("Cinema 4D could not move a key")
     curve.SetKeyDirty()

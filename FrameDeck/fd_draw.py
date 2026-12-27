@@ -548,7 +548,8 @@ class Painter:
         self.region(left,y,width,h,'number')
     def graph(self):
         m,x,w=self.m,self.x,self.tw
-        y0,y1=self.top+27,self.bottom-25
+        height=self.bottom-self.top
+        y0,y1=self.top+min(27,height//4),self.bottom-min(25,height//4)
         if y1-y0<20: return
         self.rect(x,self.top,w,self.bottom-self.top,0x202020)
         self.region(x,self.top,w,self.bottom-self.top,'canvas')
@@ -585,8 +586,9 @@ class Painter:
         self.graph_scale=scale
         py=lambda val:y1-(val-low)*scale
         self.clip(x,self.top,w,self.bottom-self.top)
-        for j in range(6):
-            v=low+j*(high-low)/5
+        divisions=max(1,min(5,int((y1-y0)/self.rh)))
+        for j in range(divisions+1):
+            v=low+j*(high-low)/divisions
             self.line(x,py(v),x+w,py(v),0x404040)
             self.text(f'{v:.1f}',x+5,py(v)-8,MUTED,67)
         for f,major,s in self.ticks():

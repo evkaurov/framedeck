@@ -259,14 +259,18 @@ def _remember(doc,obj,start,end,modes):
     _evaluate(doc,obj)
 
 
-def _write(doc,obj,start,end,steps):
+def _write(doc,obj,start,end,steps,old_span):
     """Write only changed boundary keys. Keep native keys within retained intervals."""
     fps=doc.GetFps()
     events={start-1:OFF, **dict(steps), end+1:OFF}
+    left,right=max(start,old_span[0]),min(end,old_span[1])
     for axis,t in enumerate(_tracks_for_edit(doc,obj)):
         curve=t.GetCurve()
+        native_track=not is_gate(t)
         for i in reversed(range(curve.GetKeyCount())):
             f=curve.GetKey(i).GetTime().GetFrame(fps)
+            # Repeated values are absent from _events but still belong to the user.
+            if native_track and left<=f<=right: continue
             if f not in events: curve.DelKey(i)
         for f,values in sorted(events.items()):
             _put(t,c4d.BaseTime(f,fps),values[axis])
@@ -300,7 +304,7 @@ def trim(doc,obj,start,end):
     old_a,old_b=span(doc,obj)
     windows=list(_windows(doc,obj))
     if not windows:
-        _write(doc,obj,start,end,[(start,OFF)])
+        _write(doc,obj,start,end,[(start,OFF)],(old_a,old_b))
         return
     # A cut clips the existing pattern. An extension continues the nearest end.
     first=windows[0][2] if start<=old_a else windows[-1][2] if start>old_b else _at(doc,obj,start)
@@ -308,7 +312,7 @@ def trim(doc,obj,start,end):
     for frame,modes in _events(doc,obj)[1]:
         if max(start,old_a)<frame<=min(end,old_b):
             events[frame]=modes
-    _write(doc,obj,start,end,sorted(events.items()))
+    _write(doc,obj,start,end,sorted(events.items()),(old_a,old_b))
 
 
 def transition(doc,obj,frame,visible):
@@ -322,7 +326,7 @@ def transition(doc,obj,frame,visible):
     windows=list(_windows(doc,obj))
     mode=next((v for l,r,v in reversed(windows) if l<=frame),windows[0][2] if windows else DEFAULT)
     if not visible: mode=OFF
-    before=_base(obj)
+    before=_at(doc,obj,frame-1)
     # When extending before the first start the previous leading guard must
     # not turn the object off for a single frame.
     if visible and frame<a and windows and all(is_gate(t) for t in _visibility_tracks(obj)):
@@ -331,7 +335,7 @@ def transition(doc,obj,frame,visible):
     tracks=_tracks_for_edit(doc,obj)
     for i,t in enumerate(tracks):
         if not t.GetCurve().GetKeyCount() or t.GetCurve().GetKey(0).GetTime()>=c4d.BaseTime(frame,fps):
-            _put(t,c4d.BaseTime(frame-1,fps),before[i] if not t.GetCurve().GetKeyCount() else OFF[i])
+            _put(t,c4d.BaseTime(frame-1,fps),before[i])
         _put(t,c4d.BaseTime(frame,fps),mode[i])
     _remember(doc,obj,min(a,frame),max(b,frame),mode)
 
@@ -364,7 +368,8 @@ def shift(doc, obj, delta):
     offset = c4d.BaseTime(delta, doc.GetFps())
     for owner in [obj, *obj.GetTags()]:
         for track in owner.GetCTracks():
-            if not had_keys and is_gate(track):
+            # trim already positioned both new and previously empty visibility tracks.
+            if not had_keys and owner==obj and _parameter_id(track) in _VISIBILITY:
                 continue
             curve = track.GetCurve(c4d.CCURVE_CURVE, False)
             if curve is None or curve.GetKeyCount() == 0:

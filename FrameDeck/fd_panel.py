@@ -473,11 +473,12 @@ class Area(c.gui.GeUserArea):
                 mode,target,_,_=self.drop
                 m.move_objects(roots,target,mode,copy=ctrl)
             return
-        if op=='channel':
+        if op in ('channel','key'):
             ch=args[0]
             if flag(ch.o,LOCK): return
-            if not ch.o.GetBit(c.BIT_ACTIVE): m.select(ch.o)
+            if not ch.o.GetBit(c.BIT_ACTIVE): m.select(ch.o,ctrl=shift,keep_keys=shift)
             m.focus=ch.id
+        if op=='channel':
             m.selected=(m.selected if shift else set())|m.all_keys(ch)
             return
         if op=='heading': return
@@ -497,11 +498,9 @@ class Area(c.gui.GeUserArea):
                 upper=min((f for f in boundaries if f>anchor),default=b+1)-1
         if op=='key':
             ch,refs=args
-            if flag(ch.o,LOCK): return
-            if not ch.o.GetBit(c.BIT_ACTIVE): m.select(ch.o,ctrl=shift)
-            m.focus=ch.id
             if shift and refs<=m.selected: m.selected-=refs;return
-            if not refs&m.selected: m.selected=(m.selected if shift else set())|refs
+            if shift: m.selected|=refs
+            elif not refs&m.selected: m.selected=refs.copy()
             if ctrl and alt: m.change_keys('hold');return
             if ctrl: m.change_keys('linear');return
             anchor=next(iter(refs))[-1]
@@ -608,20 +607,15 @@ class Area(c.gui.GeUserArea):
         click=abs(dx)+abs(dy)<3
         if op=='time': m.seek(m.now)
         elif op=='key':
-            try:
-                if click and not shift: m.selected=refs.copy()
-                elif self.preview and self.preview[1]: m.change_keys('move',self.preview[1])
-                if m.graph and not m.speed and abs(dy)>2:
-                    with edit(m.d):
-                        for (group,i),frames in m.selection().items():
-                            track=group.tracks()[i]
-                            curve=track.GetCurve()
-                            m.d.AddUndo(c.UNDOTYPE_CHANGE,track)
-                            for f,k in track_frames(track,m.fps).items():
-                                if f in frames: k.SetValue(curve,k.GetValue()-dy/p.graph_scale/group.factor)
-                            curve.SetKeyDirty()
-            finally:
-                if self.preview: m.evaluate()
+            if click and not shift: m.selected=refs.copy()
+            elif self.preview:
+                offset=-dy/p.graph_scale if m.graph and not m.speed and abs(dy)>2 else 0
+                try:
+                    if self.preview[1] or offset: m.change_keys('move',self.preview[1],offset)
+                    else: m.evaluate()
+                except ValueError:
+                    m.evaluate()
+                    raise
         elif op=='handle' and not click:
             track=ch.tracks()[i]
             with edit(m.d):

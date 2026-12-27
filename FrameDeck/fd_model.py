@@ -17,6 +17,10 @@ COLORS = [0xA0A0A0,0xB53838,0xE4D84C,0xA9CBC7,0xE5BCC9,0xA9A9CA,0xE7C19E,0xB3C7B
 LABELS = 'None Red Yellow Aqua Pink Lavender Peach Seafoam Blue Green Purple Orange Brown Fuchsia Cyan Sandstone DarkGreen'.split()
 LABEL, SHY, LOCK, SOLO, FORCED, WAS_MUTED = range(101,107)
 def uid(o):
+    if isinstance(o,c.BaseTag):
+        # BaseTag has no GetGUID. Never write an ID to a scene just to list it.
+        data=o.FindUniqueID(c.MAXON_CREATOR_ID)
+        return bytes(data).hex() if data else hash(o)
     return o.GetGUID()
 def meta(o):
     return ranges._metadata(o)
@@ -229,6 +233,7 @@ class Model:
         self.graph_channels=set()
         self.focus=None
         self.last=None
+        self._active_ids=None
         self.query=''
         self.hide=False
         self.graph=False
@@ -246,6 +251,14 @@ class Model:
         self.work=(d.GetLoopMinTime().GetFrame(self.fps),d.GetLoopMaxTime().GetFrame(self.fps))
         self.obs=list(objects(d))
         self.by={uid(o):o for o in self.obs}
+        # A new selection in the Object Manager supersedes the panel's key
+        # selection. A redraw alone must not clear a cross-layer marquee.
+        active=self._object_selection()
+        if active!=self._active_ids:
+            self.selected.clear()
+            self.focus=None
+            self.last=next(iter(active)) if len(active)==1 else None
+            self._active_ids=active
         self.rows=[]
         self.cs={}
         self.markers=[]
@@ -279,6 +292,8 @@ class Model:
         """Expanded property groups that currently have a row."""
         groups=self.expanded.get(uid(o))
         return {g for g,ch in self.chans(o).items() if g in groups and ch.visible()} if groups else set()
+    def _object_selection(self):
+        return {uid(o) for o in self.d.GetActiveObjects(c.GETACTIVEOBJECTFLAGS_CHILDREN)}
     def active(self,all_if_none=False):
         chosen=[o for o in self.obs if o.GetBit(c.BIT_ACTIVE)]
         return [o for o in (chosen or (self.obs if all_if_none else [])) if not flag(o,LOCK)]
@@ -289,7 +304,7 @@ class Model:
     def focus(self,channel):
         self._focus=channel
         self.graph_channels.clear()
-    def select(self,o,shift=False,ctrl=False):
+    def select(self,o,shift=False,ctrl=False,keep_keys=False):
         if o is not None and flag(o,LOCK): return
         d=self.d
         if shift and self.last in self.by and o:
@@ -298,12 +313,16 @@ class Model:
                 i,j=sorted((visible.index(self.by[self.last]),visible.index(o)))
                 for n,a in enumerate(visible[i:j+1]):
                     d.SetActiveObject(a,c.SELECTION_ADD if n else c.SELECTION_NEW)
+            elif o in visible:
+                # Search or a collapsed parent may have hidden the anchor.
+                d.SetActiveObject(o,c.SELECTION_NEW)
         elif ctrl and o:
             d.SetActiveObject(o,c.SELECTION_SUB if o.GetBit(c.BIT_ACTIVE) else c.SELECTION_ADD)
         else:
             d.SetActiveObject(o,c.SELECTION_NEW)
         self.last=uid(o) if o else None
-        self.selected.clear()
+        self._active_ids=self._object_selection()
+        if not keep_keys: self.selected.clear()
         self.focus=None
         c.EventAdd()
     def reveal(self,g,add=False,only=None,force=False):
@@ -462,7 +481,7 @@ class Model:
         return result
     def all_keys(self,ch):
         return {(*ch.id,i,f) for f,items in ch.frames(self.fps).items() for i,k in items}
-    def change_keys(self,op,delta=0):
+    def change_keys(self,op,delta=0,offset=0):
         sel=self.selection()
         d=self.d
         if not sel: return
@@ -478,7 +497,7 @@ class Model:
             for (ch,i),frames in sel.items():
                 t=ch.tracks()[i]
                 if op in ('delete','cut'): keys.erase(d,t,frames)
-                elif op=='move': keys.move(d,t,frames,delta)
+                elif op=='move': keys.move(d,t,frames,delta,offset/ch.factor)
                 else: keys.style(d,t,frames,op)
         if op in ('delete','cut'): self.selected.clear()
         if op=='move': self.selected={(k,g,i,f+delta) for k,g,i,f in self.selected}

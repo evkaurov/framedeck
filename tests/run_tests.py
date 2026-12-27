@@ -3,7 +3,7 @@ import importlib
 from pathlib import Path
 import sys
 
-SUITES = ('time', 'keys', 'range', 'model', 'controls', 'retime', 'props', 'render', 'windows', 'hierarchy', 'presets', 'colors', 'draw', 'graph', 'lang', 'names')
+SUITES = ('time', 'keys', 'range', 'model', 'controls', 'retime', 'props', 'render', 'windows', 'hierarchy', 'presets', 'colors', 'draw', 'graph', 'lang', 'names', 'link', 'regressions')
 
 def main():
     root = Path(__file__).resolve().parents[1]
